@@ -5,6 +5,11 @@ function headerNav(page: import("@playwright/test").Page) {
   return page.locator("header nav");
 }
 
+/** Cloudflare Pages serves `/app/`, astro preview serves `/app`; accept both. */
+function pathUrl(path: string) {
+  return new RegExp(`^https?://[^/]+${path}/?$`);
+}
+
 test.describe("marketing navigation", { tag: "@web" }, () => {
   test.describe("header nav", () => {
     test.beforeEach(async ({ page }) => {
@@ -17,7 +22,7 @@ test.describe("marketing navigation", { tag: "@web" }, () => {
           .getByRole("link", { name: route.navLabel, exact: true })
           .click();
 
-        await expect(page).toHaveURL(route.path);
+        await expect(page).toHaveURL(pathUrl(route.path));
         await expect(page.getByRole("heading", { level: 1 })).toContainText(
           route.heading,
         );
@@ -40,7 +45,7 @@ test.describe("marketing navigation", { tag: "@web" }, () => {
     await page.goto("/");
     await page.locator("header a.rounded-full.bg-accent").click();
 
-    await expect(page).toHaveURL("/download");
+    await expect(page).toHaveURL(pathUrl("/download"));
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Desktop app",
     );
@@ -58,7 +63,7 @@ test.describe("marketing navigation", { tag: "@web" }, () => {
           .getByRole("link", { name: link.label })
           .click();
 
-        await expect(page).toHaveURL(link.path);
+        await expect(page).toHaveURL(pathUrl(link.path));
         await expect(page.getByRole("heading", { level: 1 })).toContainText(
           link.heading,
         );
@@ -71,13 +76,13 @@ test.describe("marketing navigation", { tag: "@web" }, () => {
         .getByRole("link", { name: /Download v/i })
         .click();
 
-      await expect(page).toHaveURL("/download");
+      await expect(page).toHaveURL(pathUrl("/download"));
     });
   });
 
   test("/desktop redirects to /app", async ({ page }) => {
     await page.goto("/desktop");
-    await expect(page).toHaveURL(/\/app$/);
+    await expect(page).toHaveURL(pathUrl("/app"));
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Built for long sessions",
     );
