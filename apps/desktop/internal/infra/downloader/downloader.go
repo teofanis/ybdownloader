@@ -100,7 +100,7 @@ func (d *Downloader) Download(ctx context.Context, item *core.QueueItem, onProgr
 	finalExt := string(item.Format)
 
 	tempPath := filepath.Join(tempDir, fmt.Sprintf("%s_%s.%s", item.ID, safeTitle, downloadExt))
-	finalPath := filepath.Join(item.SavePath, fmt.Sprintf("%s.%s", safeTitle, finalExt))
+	finalPath := outputPath(item.SavePath, safeTitle, stream.Video.ID, finalExt)
 
 	// Ensure save directory exists
 	if err := d.fs.EnsureDir(item.SavePath); err != nil {
@@ -171,7 +171,7 @@ func (d *Downloader) Download(ctx context.Context, item *core.QueueItem, onProgr
 				"actualFormat", downloadExt,
 			)
 			// Adjust final path to use the native extension
-			finalPath = filepath.Join(item.SavePath, fmt.Sprintf("%s.%s", safeTitle, downloadExt))
+			finalPath = outputPath(item.SavePath, safeTitle, stream.Video.ID, downloadExt)
 		}
 
 		// Move the file
@@ -265,6 +265,12 @@ func (d *Downloader) downloadWithProgress(ctx context.Context, reader io.Reader,
 	})
 
 	return nil
+}
+
+// outputPath includes the video ID so different videos that share a title don't
+// overwrite each other. Matches the yt-dlp backend's naming.
+func outputPath(dir, title, videoID, ext string) string {
+	return filepath.Join(dir, fmt.Sprintf("%s [%s].%s", title, videoID, ext))
 }
 
 func getDownloadExtension(mimeType string) string {

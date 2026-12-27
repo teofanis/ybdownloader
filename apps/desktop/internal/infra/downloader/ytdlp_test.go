@@ -2,11 +2,15 @@ package downloader
 
 import (
 	"bufio"
+	"context"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"ybdownloader/internal/core"
+	"ybdownloader/internal/infra/fs"
 )
 
 func TestScanLinesOrCR(t *testing.T) {
@@ -330,7 +334,9 @@ func TestBuildDownloadArgs(t *testing.T) {
 		"--no-playlist",
 		"--no-overwrites",
 		"--windows-filenames",
-		"--print", "after_move:filepath",
+		"--print", "after_move:ybd-filepath:%(filepath)s",
+		"--no-quiet",
+		"--progress",
 	}
 
 	tests := []struct {
@@ -613,5 +619,53 @@ func TestBuildDownloadArgs_UnknownFormat(t *testing.T) {
 	}
 	if !hasNewline {
 		t.Error("unknown format should still have --newline flag")
+	}
+}
+
+func TestYtDlpDownload_ReportsProgressAndFinalPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as a fake yt-dlp")
+	}
+	dir := t.TempDir()
+	fakeYtDlp := filepath.Join(dir, "yt-dlp")
+	script := `#!/bin/sh
+echo "[download] Destination: /out/Title [abc].f1.mp4"
+echo "[download]  50.0% of   10.00MiB at    1.00MiB/s ETA 00:05"
+echo "[download] 100% of   10.00MiB in 00:00:10"
+echo '[Merger] Merging formats into "/out/Title [abc].mp4"'
+echo "ybd-filepath:/out/Title [abc].mp4"
+echo "Deleting original file /out/Title [abc].f1.mp4 (pass -k to keep)"
+`
+	if err := os.WriteFile(fakeYtDlp, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := func() (*core.Settings, error) {
+		return &core.Settings{YtDlpPath: fakeYtDlp}, nil
+	}
+	filesystem := fs.New()
+	d := NewYtDlpDownloader(NewYtDlpManager(filesystem, settings), NewFFmpegManager(filesystem, settings, nil), filesystem, settings)
+	d.jsRuntimeOnce.Do(func() {}) // don't look for or download a JS runtime
+
+	var percents []float64
+	converting := false
+	item := &core.QueueItem{ID: "1", URL: "https://example.com", Format: core.FormatMP4, SavePath: dir}
+	err := d.Download(context.Background(), item, func(p core.DownloadProgress) {
+		if p.State == core.StateConverting {
+			converting = true
+			return
+		}
+		percents = append(percents, p.Percent)
+	})
+	if err != nil {
+		t.Fatalf("Download() error = %v", err)
+	}
+	if len(percents) == 0 || percents[0] != 50 {
+		t.Errorf("progress = %v, want it to start at 50", percents)
+	}
+	if !converting {
+		t.Error("converting state was not reported")
+	}
+	if want := "/out/Title [abc].mp4"; item.FilePath != want {
+		t.Errorf("FilePath = %q, want %q", item.FilePath, want)
 	}
 }

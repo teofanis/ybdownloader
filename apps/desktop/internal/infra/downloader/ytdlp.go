@@ -27,6 +27,14 @@ var ytDlpSpeedRe = regexp.MustCompile(
 	`at\s+([\d.]+)\s*(\w+/s)`,
 )
 
+// ytDlpFilePathPrefix marks the line on which yt-dlp prints the final file path,
+// so it can't be confused with any other output.
+const ytDlpFilePathPrefix = "ybd-filepath:"
+
+// ytDlpOutputName includes the video ID so different videos that share a title
+// don't collide. The title is capped to stay within the 255-byte filename limit.
+const ytDlpOutputName = "%(title).200B [%(id)s].%(ext)s"
+
 // ytDlpMetadata represents the JSON output of `yt-dlp --dump-json`.
 type ytDlpMetadata struct {
 	ID          string  `json:"id"`
@@ -179,7 +187,7 @@ func (d *YtDlpDownloader) Download(ctx context.Context, item *core.QueueItem, on
 		return fmt.Errorf("failed to create save directory: %w", err)
 	}
 
-	outputTemplate := filepath.Join(item.SavePath, "%(title)s.%(ext)s")
+	outputTemplate := filepath.Join(item.SavePath, ytDlpOutputName)
 
 	args := d.buildDownloadArgs(item, settings, outputTemplate)
 
@@ -222,8 +230,12 @@ func (d *YtDlpDownloader) Download(ctx context.Context, item *core.QueueItem, on
 		lineCount++
 		slog.Debug("yt-dlp output", "line", line, "lineNum", lineCount) //nolint:gosec // G706: yt-dlp output is not user-controlled input
 		if progress, ok := parseYtDlpProgress(line, item.ID); ok {
-			slog.Info("yt-dlp progress", "percent", progress.Percent, "speed", progress.Speed, "total", progress.TotalBytes, "itemId", item.ID) //nolint:gosec // G706: progress values are parsed numbers
 			onProgress(progress)
+			continue
+		}
+
+		if path, ok := strings.CutPrefix(line, ytDlpFilePathPrefix); ok {
+			printedPath = strings.TrimSpace(path)
 			continue
 		}
 
@@ -239,14 +251,6 @@ func (d *YtDlpDownloader) Download(ctx context.Context, item *core.QueueItem, on
 
 		if path := extractDestinationPath(line); path != "" {
 			finalFilePath = path
-			continue
-		}
-
-		// Lines not matching any known pattern may be from --print after_move:filepath.
-		// These are bare paths printed after all processing is done.
-		trimmed := strings.TrimSpace(line)
-		if trimmed != "" && !strings.HasPrefix(trimmed, "[") && !strings.HasPrefix(trimmed, "WARNING") {
-			printedPath = trimmed
 		}
 	}
 
@@ -280,7 +284,10 @@ func (d *YtDlpDownloader) buildDownloadArgs(item *core.QueueItem, settings *core
 		"--no-playlist",
 		"--no-overwrites",
 		"--windows-filenames",
-		"--print", "after_move:filepath",
+		"--print", "after_move:" + ytDlpFilePathPrefix + "%(filepath)s",
+		// --print implies --quiet, which would hide the progress output.
+		"--no-quiet",
+		"--progress",
 		"-o", outputTemplate,
 	}
 
