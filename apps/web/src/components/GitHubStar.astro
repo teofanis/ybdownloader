@@ -44,12 +44,11 @@ const variantClass =
   <span class={variant === "compact" ? "hidden sm:inline" : undefined}>
     Star
   </span>
-  {stars > 0 && (
-    <span
-      data-live-stars
-      class="min-w-[1.75rem] rounded-full bg-canvas/80 px-1.5 py-0.5 text-center text-xs font-medium tabular-nums text-amber-200/90 sm:min-w-[2.5rem] sm:px-2"
-    >
-      {formatStarCount(stars)}
-    </span>
-  )}
+  <span
+    data-live-stars
+    hidden={stars === 0}
+    class="min-w-[1.75rem] rounded-full bg-canvas/80 px-1.5 py-0.5 text-center text-xs font-medium tabular-nums text-amber-200/90 sm:min-w-[2.5rem] sm:px-2"
+  >
+    {formatStarCount(stars)}
+  </span>
 </a>

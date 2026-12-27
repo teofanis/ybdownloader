@@ -14,7 +14,7 @@ export function liveJsonIntegration() {
   return {
     name: "ybdownload-live-json",
     hooks: {
-      "astro:config:done": (config) => {
+      "astro:config:done": ({ config }) => {
         projectRoot = config.root;
       },
       "astro:build:done": async ({ dir }) => {

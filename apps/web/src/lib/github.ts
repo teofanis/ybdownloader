@@ -9,6 +9,8 @@ import { GITHUB_REPO_URL } from "@ybdownload/shared/urls";
 
 const REPO = GITHUB_REPO_URL.replace("https://github.com/", "");
 
+export const REPO_API_URL = `https://api.github.com/repos/${REPO}`;
+
 export interface ReleaseAsset {
   name: string;
   browser_download_url: string;
@@ -25,16 +27,21 @@ export interface GitHubRelease {
   prerelease: boolean;
 }
 
-const headers = {
-  Accept: "application/vnd.github+json",
-  "User-Agent": "ybdownload-web",
-};
+/** Build-time only. The token is optional and avoids rate limits on shared CI runners. */
+function buildHeaders(): Record<string, string> {
+  const token = process.env.GITHUB_TOKEN;
+  return {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "ybdownload-web",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
 
 async function fetchReleases(perPage = 20): Promise<GitHubRelease[]> {
   try {
     const response = await fetch(
-      `https://api.github.com/repos/${REPO}/releases?per_page=${perPage}`,
-      { headers }
+      `${REPO_API_URL}/releases?per_page=${perPage}`,
+      { headers: buildHeaders() }
     );
     if (!response.ok) return [];
     return (await response.json()) as GitHubRelease[];
@@ -107,8 +114,8 @@ let starCountPromise: Promise<number> | undefined;
 
 async function fetchRepoStarCount(): Promise<number> {
   try {
-    const response = await fetch(`https://api.github.com/repos/${REPO}`, {
-      headers,
+    const response = await fetch(REPO_API_URL, {
+      headers: buildHeaders(),
     });
     if (!response.ok) return 0;
     const data = (await response.json()) as { stargazers_count: number };

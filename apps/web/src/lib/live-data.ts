@@ -1,26 +1,37 @@
 import { formatVersion } from "@ybdownload/shared/urls";
 import { formatStarCount } from "./github";
 
+/** Used when the latest release couldn't be fetched. */
+export const UNKNOWN_VERSION = "latest";
+
 export interface LiveData {
   stars: number;
   version: string;
   builtAt: string;
 }
 
+export function desktopVersion(tagName: string | null | undefined): string {
+  return tagName ? formatVersion(tagName) : UNKNOWN_VERSION;
+}
+
 export function buildLiveData(stars: number, tagName: string | null): LiveData {
   return {
     stars,
-    version: tagName ? formatVersion(tagName) : "latest",
+    version: desktopVersion(tagName),
     builtAt: new Date().toISOString(),
   };
 }
 
 export function downloadCtaLabel(version: string): string {
-  return `Download v${version}`;
+  return version === UNKNOWN_VERSION
+    ? "Download latest version"
+    : `Download v${version}`;
 }
 
 export function desktopTitleLabel(version: string): string {
-  return `Desktop app v${version}`;
+  return version === UNKNOWN_VERSION
+    ? "Desktop app"
+    : `Desktop app v${version}`;
 }
 
 export function starBadgeLabel(stars: number): string {
@@ -50,33 +61,41 @@ function setAriaLabelIfChanged(element: Element, value: string): void {
   }
 }
 
-export function patchLiveData(
+/** 0 means the count couldn't be fetched, so it is never shown. */
+export function isStarCount(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) > 0;
+}
+
+export function patchStars(
   root: LiveDom,
-  data: LiveData,
+  stars: number,
   appName: string
 ): void {
-  const starsLabel = starBadgeLabel(data.stars);
-  const downloadLabel = downloadCtaLabel(data.version);
-  const desktopLabel = desktopTitleLabel(data.version);
-  const linkLabel = starLinkAriaLabel(appName, data.stars);
+  const starsLabel = starBadgeLabel(stars);
+  const linkLabel = starLinkAriaLabel(appName, stars);
 
   for (const element of root.querySelectorAll("[data-live-stars]")) {
     setTextIfChanged(element, starsLabel);
-  }
-
-  for (const element of root.querySelectorAll("[data-live-version]")) {
-    setTextIfChanged(element, data.version);
-  }
-
-  for (const element of root.querySelectorAll('[data-live-cta="download"]')) {
-    setTextIfChanged(element, downloadLabel);
-  }
-
-  for (const element of root.querySelectorAll('[data-live-title="desktop"]')) {
-    setTextIfChanged(element, desktopLabel);
+    element.removeAttribute("hidden");
   }
 
   for (const link of root.querySelectorAll("[data-live-stars-link]")) {
     setAriaLabelIfChanged(link, linkLabel);
+  }
+}
+
+export function patchVersion(root: LiveDom, version: string): void {
+  if (version === UNKNOWN_VERSION) return;
+
+  for (const element of root.querySelectorAll("[data-live-version]")) {
+    setTextIfChanged(element, version);
+  }
+
+  for (const element of root.querySelectorAll('[data-live-cta="download"]')) {
+    setTextIfChanged(element, downloadCtaLabel(version));
+  }
+
+  for (const element of root.querySelectorAll('[data-live-title="desktop"]')) {
+    setTextIfChanged(element, desktopTitleLabel(version));
   }
 }
