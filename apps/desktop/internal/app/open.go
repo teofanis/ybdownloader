@@ -16,7 +16,7 @@ func openWithDefaultApp(path string) error {
 	case "darwin":
 		cmd = exec.Command("open", path) //nolint:gosec // G204: path is user-selected file/folder
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", "", path) //nolint:gosec // G204: path is user-selected file/folder
+		return shellOpen(path)
 	case "linux":
 		cmd = exec.Command("xdg-open", path) //nolint:gosec // G204: path is user-selected file/folder
 	default:
