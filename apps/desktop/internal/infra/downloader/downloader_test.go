@@ -495,3 +495,14 @@ func TestDownloadProgress_Fields(t *testing.T) {
 		t.Error("Percent not set correctly")
 	}
 }
+
+func TestOutputPath_SameTitleDifferentVideo(t *testing.T) {
+	first := outputPath("/music", "Live", "aaaaaaaaaaa", "mp3")
+	second := outputPath("/music", "Live", "bbbbbbbbbbb", "mp3")
+	if first == second {
+		t.Errorf("both videos map to %q", first)
+	}
+	if want := filepath.Join("/music", "Live [aaaaaaaaaaa].mp3"); first != want {
+		t.Errorf("outputPath() = %q, want %q", first, want)
+	}
+}

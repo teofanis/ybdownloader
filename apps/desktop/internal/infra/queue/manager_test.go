@@ -765,3 +765,174 @@ func TestManager_ProcessDownload_RefreshesSavePath(t *testing.T) {
 		t.Errorf("SavePath = %q, want %q (should refresh from settings)", capturedSavePath, "/new/path")
 	}
 }
+
+// blockingDownloader reports each download start and blocks until release is
+// closed or the download is cancelled.
+func blockingDownloader(release <-chan struct{}) (*mockDownloader, <-chan string) {
+	started := make(chan string, 10)
+	return &mockDownloader{
+		downloadFunc: func(ctx context.Context, item *core.QueueItem, _ func(core.DownloadProgress)) error {
+			started <- item.ID
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}, started
+}
+
+func oneSlotSettings() (*core.Settings, error) {
+	return &core.Settings{MaxConcurrentDownloads: 1, DefaultSavePath: "/tmp/downloads"}, nil
+}
+
+func waitForState(t *testing.T, m *Manager, id string, want core.DownloadState) {
+	t.Helper()
+	var got core.DownloadState
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		item, err := m.GetItem(id)
+		if err != nil {
+			t.Fatalf("GetItem(%q) error = %v", id, err)
+		}
+		if got = item.State; got == want {
+			return
+		}
+	}
+	t.Fatalf("item %q state = %v, want %v", id, got, want)
+}
+
+// startWithWaiting starts "active", which takes the only slot, then "waiting".
+func startWithWaiting(t *testing.T, m *Manager, started <-chan string) {
+	t.Helper()
+	for _, id := range []string{"active", "waiting"} {
+		if _, err := m.AddItem(id, "https://youtube.com/watch?v="+id, core.FormatMP3, "/tmp"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = m.StartDownload("active")
+	if id := <-started; id != "active" {
+		t.Fatalf("started %q, want active", id)
+	}
+	_ = m.StartDownload("waiting")
+}
+
+func TestManager_CancelItem_WaitingForSlot(t *testing.T) {
+	release := make(chan struct{})
+	mock, started := blockingDownloader(release)
+	m := New(mock, oneSlotSettings, func(string, interface{}) {})
+	startWithWaiting(t, m, started)
+
+	if err := m.CancelItem("waiting"); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, m, "waiting", core.StateCancelled)
+
+	close(release)
+	waitForState(t, m, "active", core.StateCompleted)
+	time.Sleep(20 * time.Millisecond)
+	if len(started) != 0 {
+		t.Errorf("cancelled item %q was downloaded", <-started)
+	}
+	waitForState(t, m, "waiting", core.StateCancelled)
+}
+
+func TestManager_CancelAll_IncludesWaiting(t *testing.T) {
+	mock, started := blockingDownloader(nil)
+	m := New(mock, oneSlotSettings, func(string, interface{}) {})
+	startWithWaiting(t, m, started)
+
+	if err := m.CancelAll(); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, m, "active", core.StateCancelled)
+	waitForState(t, m, "waiting", core.StateCancelled)
+	if len(started) != 0 {
+		t.Error("waiting item was downloaded after CancelAll")
+	}
+}
+
+func TestManager_RetryAfterCancelWhileWaiting_DownloadsOnce(t *testing.T) {
+	release := make(chan struct{})
+	mock, started := blockingDownloader(release)
+	m := New(mock, oneSlotSettings, func(string, interface{}) {})
+	startWithWaiting(t, m, started)
+
+	_ = m.CancelItem("waiting")
+	waitForState(t, m, "waiting", core.StateCancelled)
+	if err := m.RetryItem("waiting"); err != nil {
+		t.Fatal(err)
+	}
+
+	close(release)
+	waitForState(t, m, "waiting", core.StateCompleted)
+	time.Sleep(20 * time.Millisecond)
+	if len(started) != 1 {
+		t.Errorf("item downloaded %d times, want 1", len(started))
+	}
+}
+
+func TestManager_RemoveItem_WaitingForSlot(t *testing.T) {
+	mock, started := blockingDownloader(nil)
+	m := New(mock, oneSlotSettings, func(string, interface{}) {})
+	startWithWaiting(t, m, started)
+	defer m.Shutdown()
+
+	if err := m.RemoveItem("waiting"); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(2 * time.Second); len(m.GetAllItems()) != 1; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("waiting item was not removed")
+		}
+	}
+}
+
+func TestManager_CancelItem_KeepsFinishedState(t *testing.T) {
+	m := New(&mockDownloader{}, defaultSettings, func(string, interface{}) {})
+	m.AddItem("id1", "https://youtube.com/watch?v=test", core.FormatMP3, "/tmp")
+	m.StartDownload("id1")
+	waitForState(t, m, "id1", core.StateCompleted)
+
+	if err := m.CancelItem("id1"); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(t, m, "id1", core.StateCompleted)
+}
+
+// Reads emitted and returned items while downloads run; fails under -race if
+// the manager hands out items it still modifies.
+func TestManager_ItemsAreSnapshots(t *testing.T) {
+	read := func(items []*core.QueueItem) {
+		for _, item := range items {
+			_ = string(item.State) + item.FilePath + item.SavePath + item.Error
+		}
+	}
+	mock := &mockDownloader{
+		downloadFunc: func(_ context.Context, item *core.QueueItem, onProgress func(core.DownloadProgress)) error {
+			for i := range 50 {
+				onProgress(core.DownloadProgress{ItemID: item.ID, State: core.StateDownloading, Percent: float64(i)})
+			}
+			item.FilePath = "/tmp/downloads/file.mp3"
+			return nil
+		},
+	}
+	m := New(mock, defaultSettings, func(_ string, data interface{}) {
+		if items, ok := data.([]*core.QueueItem); ok {
+			read(items)
+		}
+	})
+	for _, id := range []string{"a", "b", "c"} {
+		m.AddItem(id, "https://youtube.com/watch?v="+id, core.FormatMP3, "/tmp")
+	}
+	m.StartAll()
+	for range 200 {
+		read(m.GetAllItems())
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		waitForState(t, m, id, core.StateCompleted)
+	}
+	if item, _ := m.GetItem("a"); item.FilePath != "/tmp/downloads/file.mp3" {
+		t.Errorf("FilePath = %q, want the path set by the downloader", item.FilePath)
+	}
+}

@@ -100,7 +100,7 @@ func (d *Downloader) Download(ctx context.Context, item *core.QueueItem, onProgr
 	finalExt := string(item.Format)
 
 	tempPath := filepath.Join(tempDir, fmt.Sprintf("%s_%s.%s", item.ID, safeTitle, downloadExt))
-	finalPath := filepath.Join(item.SavePath, fmt.Sprintf("%s.%s", safeTitle, finalExt))
+	finalPath := outputPath(item.SavePath, safeTitle, stream.Video.ID, finalExt)
 
 	// Ensure save directory exists
 	if err := d.fs.EnsureDir(item.SavePath); err != nil {
@@ -171,7 +171,7 @@ func (d *Downloader) Download(ctx context.Context, item *core.QueueItem, onProgr
 				"actualFormat", downloadExt,
 			)
 			// Adjust final path to use the native extension
-			finalPath = filepath.Join(item.SavePath, fmt.Sprintf("%s.%s", safeTitle, downloadExt))
+			finalPath = outputPath(item.SavePath, safeTitle, stream.Video.ID, downloadExt)
 		}
 
 		// Move the file
@@ -186,6 +186,7 @@ func (d *Downloader) Download(ctx context.Context, item *core.QueueItem, onProgr
 	}
 
 	// Update item with final path
+	finalPath = dropVideoID(finalPath, stream.Video.ID)
 	item.FilePath = finalPath
 	slog.Info("download complete", "itemId", item.ID, "filePath", finalPath)
 

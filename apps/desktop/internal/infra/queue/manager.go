@@ -21,8 +21,15 @@ type Manager struct {
 
 	// Concurrency control
 	downloadSlots chan struct{}
-	cancelFuncs   map[string]context.CancelFunc
-	pendingRemove map[string]bool // Track items to remove after cancellation
+	runs          map[string]*run // Started items, including those waiting for a slot
+}
+
+// run tracks one started download until it has fully stopped. An item has a run
+// exactly while its state is active, so it can never be processed twice at once.
+type run struct {
+	ctx        context.Context
+	cancel     context.CancelFunc
+	removeItem bool // Remove the item once the run has stopped
 }
 
 // New creates a queue manager that handles concurrent downloads.
@@ -40,8 +47,7 @@ func New(downloader core.Downloader, getSettings func() (*core.Settings, error),
 		settings:      getSettings,
 		emit:          emit,
 		downloadSlots: make(chan struct{}, maxConcurrent),
-		cancelFuncs:   make(map[string]context.CancelFunc),
-		pendingRemove: make(map[string]bool),
+		runs:          make(map[string]*run),
 	}
 }
 
@@ -63,11 +69,12 @@ func (m *Manager) AddItem(id, url string, format core.Format, savePath string) (
 	item := core.NewQueueItem(id, url, format, savePath)
 	m.items[id] = item
 	m.order = append(m.order, id)
+	added := *item
 	items := m.getAllItemsLocked()
 	m.mu.Unlock()
 
 	m.emitQueueUpdate(items)
-	return item, nil
+	return &added, nil
 }
 
 // HasURL checks if a URL already exists in the queue.
@@ -94,16 +101,13 @@ func (m *Manager) RemoveItem(id string) error {
 		return core.ErrQueueItemNotFound
 	}
 
-	// Cancel if downloading
-	if cancel, ok := m.cancelFuncs[id]; ok {
-		// Mark for removal after cancellation completes
-		m.pendingRemove[id] = true
-		item.State = core.StateCancelRequested
-		item.UpdatedAt = time.Now()
+	// Cancel if started, and remove once it has stopped
+	if r, ok := m.runs[id]; ok {
+		r.removeItem = true
+		cancelRunLocked(r, item)
 		items := m.getAllItemsLocked()
 		m.mu.Unlock()
 
-		cancel()
 		m.emitQueueUpdate(items)
 		return nil
 	}
@@ -118,7 +122,15 @@ func (m *Manager) RemoveItem(id string) error {
 	return nil
 }
 
-// GetItem returns a specific queue item.
+// cancelRunLocked stops a run (caller must hold lock).
+// The item becomes cancelled once the run has stopped.
+func cancelRunLocked(r *run, item *core.QueueItem) {
+	item.State = core.StateCancelRequested
+	item.UpdatedAt = time.Now()
+	r.cancel()
+}
+
+// GetItem returns a snapshot of a specific queue item.
 func (m *Manager) GetItem(id string) (*core.QueueItem, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -127,7 +139,8 @@ func (m *Manager) GetItem(id string) (*core.QueueItem, error) {
 	if !exists {
 		return nil, core.ErrQueueItemNotFound
 	}
-	return item, nil
+	snapshot := *item
+	return &snapshot, nil
 }
 
 // GetAllItems returns all queue items in order.
@@ -137,12 +150,14 @@ func (m *Manager) GetAllItems() []*core.QueueItem {
 	return m.getAllItemsLocked()
 }
 
-// getAllItemsLocked returns all items (caller must hold lock).
+// getAllItemsLocked returns snapshots of all items (caller must hold lock).
+// Copies are returned because callers read them after the lock is released.
 func (m *Manager) getAllItemsLocked() []*core.QueueItem {
 	result := make([]*core.QueueItem, 0, len(m.order))
 	for _, id := range m.order {
 		if item, ok := m.items[id]; ok {
-			result = append(result, item)
+			snapshot := *item
+			result = append(result, &snapshot)
 		}
 	}
 	return result
@@ -157,18 +172,22 @@ func (m *Manager) StartDownload(id string) error {
 		return core.ErrQueueItemNotFound
 	}
 
-	if item.State.IsActive() {
+	if _, running := m.runs[id]; running {
 		m.mu.Unlock()
-		return nil // Already downloading
+		return nil // Already started
 	}
 
+	// Register the run before waiting for a slot so it can be cancelled there
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &run{ctx: ctx, cancel: cancel}
+	m.runs[id] = r
 	item.State = core.StateFetchingMetadata
 	item.UpdatedAt = time.Now()
 	items := m.getAllItemsLocked()
 	m.mu.Unlock()
 
 	m.emitQueueUpdate(items)
-	go m.processDownload(id)
+	go m.processDownload(id, r)
 	return nil
 }
 
@@ -204,18 +223,21 @@ func (m *Manager) CancelItem(id string) error {
 		return core.ErrQueueItemNotFound
 	}
 
-	if cancel, ok := m.cancelFuncs[id]; ok {
-		item.State = core.StateCancelRequested
-		item.UpdatedAt = time.Now()
+	if r, ok := m.runs[id]; ok {
+		cancelRunLocked(r, item)
 		items := m.getAllItemsLocked()
 		m.mu.Unlock()
 
-		cancel()
 		m.emitQueueUpdate(items)
 		return nil
 	}
 
-	// Not actively downloading, just mark as cancelled
+	if item.State.IsTerminal() {
+		m.mu.Unlock()
+		return nil // Already finished
+	}
+
+	// Not started, just mark as cancelled
 	item.State = core.StateCancelled
 	item.UpdatedAt = time.Now()
 	items := m.getAllItemsLocked()
@@ -225,26 +247,15 @@ func (m *Manager) CancelItem(id string) error {
 	return nil
 }
 
-// CancelAll cancels all active downloads.
+// CancelAll cancels all started downloads, including those waiting for a slot.
 func (m *Manager) CancelAll() error {
 	m.mu.Lock()
 
-	// Collect all cancel functions first
-	cancels := make([]context.CancelFunc, 0, len(m.cancelFuncs))
-	for id, cancel := range m.cancelFuncs {
-		cancels = append(cancels, cancel)
-		if item, ok := m.items[id]; ok {
-			item.State = core.StateCancelRequested
-			item.UpdatedAt = time.Now()
-		}
+	for id, r := range m.runs {
+		cancelRunLocked(r, m.items[id])
 	}
 	items := m.getAllItemsLocked()
 	m.mu.Unlock()
-
-	// Cancel outside of lock to prevent deadlock
-	for _, cancel := range cancels {
-		cancel()
-	}
 
 	m.emitQueueUpdate(items)
 	return nil
@@ -325,102 +336,110 @@ func (m *Manager) FetchMetadata(ctx context.Context, id string) error {
 	return nil
 }
 
-func (m *Manager) processDownload(id string) {
-	// Acquire download slot
-	m.downloadSlots <- struct{}{}
-	defer func() { <-m.downloadSlots }()
+func (m *Manager) processDownload(id string, r *run) {
+	filePath, err := m.runDownload(r.ctx, id)
+	m.finishRun(id, r, filePath, err)
+}
 
-	// Create cancellable context
-	ctx, cancel := context.WithCancel(context.Background())
-
-	m.mu.Lock()
-	m.cancelFuncs[id] = cancel
-	item, exists := m.items[id]
-	m.mu.Unlock()
-
-	if !exists {
-		cancel()
-		return
+// runDownload waits for a slot and downloads the item, returning the file path.
+func (m *Manager) runDownload(ctx context.Context, id string) (string, error) {
+	select {
+	case m.downloadSlots <- struct{}{}:
+		defer func() { <-m.downloadSlots }()
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
 
-	defer func() {
-		m.mu.Lock()
-		delete(m.cancelFuncs, id)
+	// Both cases may have been ready
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 
-		// Check if pending removal
-		if m.pendingRemove[id] {
-			delete(m.pendingRemove, id)
-			delete(m.items, id)
-			m.removeFromOrder(id)
-		}
-		items := m.getAllItemsLocked()
-		m.mu.Unlock()
-
-		m.emitQueueUpdate(items)
-	}()
-
-	// Refresh save path from current settings so changes after enqueue take effect
-	if s, err := m.settings(); err == nil && s.DefaultSavePath != "" {
-		m.mu.Lock()
-		item.SavePath = s.DefaultSavePath
-		m.mu.Unlock()
+	item, err := m.GetItem(id)
+	if err != nil {
+		return "", err
 	}
 
 	// Fetch metadata if not present
 	if item.Metadata == nil {
-		m.updateItemState(id, core.StateFetchingMetadata, "")
+		m.updateRunState(ctx, id, core.StateFetchingMetadata)
 		if err := m.FetchMetadata(ctx, id); err != nil {
-			if ctx.Err() == context.Canceled {
-				m.updateItemState(id, core.StateCancelled, "")
-			} else {
-				m.updateItemState(id, core.StateFailed, err.Error())
-			}
-			return
+			return "", err
 		}
 	}
 
-	// Start download
-	m.updateItemState(id, core.StateDownloading, "")
+	// Refresh save path from current settings so changes after enqueue take effect
+	settings, settingsErr := m.settings()
+	m.mu.Lock()
+	if i, ok := m.items[id]; ok && settingsErr == nil && settings.DefaultSavePath != "" {
+		i.SavePath = settings.DefaultSavePath
+	}
+	m.mu.Unlock()
 
-	err := m.downloader.Download(ctx, item, func(progress core.DownloadProgress) {
-		m.emit("download:progress", progress)
+	m.updateRunState(ctx, id, core.StateDownloading)
 
-		// Update item state from progress
+	// The downloader gets its own copy, which it may modify without the lock
+	item, err = m.GetItem(id)
+	if err != nil {
+		return "", err
+	}
+
+	err = m.downloader.Download(ctx, item, func(progress core.DownloadProgress) {
 		m.mu.Lock()
+		if ctx.Err() != nil {
+			m.mu.Unlock()
+			return // Don't overwrite the cancelled state with late progress
+		}
 		if i, ok := m.items[id]; ok {
 			i.State = progress.State
 			i.UpdatedAt = time.Now()
 		}
 		m.mu.Unlock()
+
+		m.emit("download:progress", progress)
 	})
+	return item.FilePath, err
+}
 
-	if err != nil {
-		if ctx.Err() == context.Canceled {
-			m.updateItemState(id, core.StateCancelled, "")
-		} else {
-			m.updateItemState(id, core.StateFailed, err.Error())
-		}
-		return
-	}
-
-	// Success
+// finishRun records the outcome and ends the run in one step, so the item can't
+// be retried or removed while the old run still exists.
+func (m *Manager) finishRun(id string, r *run, filePath string, err error) {
 	m.mu.Lock()
-	if i, ok := m.items[id]; ok {
-		i.State = core.StateCompleted
-		i.UpdatedAt = time.Now()
+	if item, ok := m.items[id]; ok {
+		switch {
+		case err == nil:
+			item.State = core.StateCompleted
+			item.FilePath = filePath
+		case r.ctx.Err() != nil:
+			item.State = core.StateCancelled
+		default:
+			item.State = core.StateFailed
+			item.Error = err.Error()
+		}
+		item.UpdatedAt = time.Now()
+	}
+	r.cancel()
+	delete(m.runs, id)
+
+	if r.removeItem {
+		delete(m.items, id)
+		m.removeFromOrder(id)
 	}
 	items := m.getAllItemsLocked()
 	m.mu.Unlock()
 
 	m.emitQueueUpdate(items)
-	m.emit("download:complete", map[string]string{"itemId": id, "filePath": item.FilePath})
+	if err == nil {
+		m.emit("download:complete", map[string]string{"itemId": id, "filePath": filePath})
+	}
 }
 
-func (m *Manager) updateItemState(id string, state core.DownloadState, errMsg string) {
+// updateRunState sets the state of a running item unless it has been cancelled.
+func (m *Manager) updateRunState(ctx context.Context, id string, state core.DownloadState) {
 	m.mu.Lock()
-	if item, ok := m.items[id]; ok {
+	if item, ok := m.items[id]; ok && ctx.Err() == nil {
 		item.State = state
-		item.Error = errMsg
+		item.Error = ""
 		item.UpdatedAt = time.Now()
 	}
 	items := m.getAllItemsLocked()
@@ -455,19 +474,11 @@ func (m *Manager) GetAllItemsUnsafe() []*core.QueueItem {
 // Should be called during application shutdown.
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	// Cancel all active downloads
-	for id, cancel := range m.cancelFuncs {
-		cancel()
-		if item, ok := m.items[id]; ok {
-			item.State = core.StateCancelled
-			item.UpdatedAt = time.Now()
-		}
+	for id, r := range m.runs {
+		cancelRunLocked(r, m.items[id])
 	}
-	m.cancelFuncs = make(map[string]context.CancelFunc)
-	m.pendingRemove = make(map[string]bool)
-
-	m.mu.Unlock()
 }
 
 // ActiveDownloadCount returns the number of currently active downloads.
