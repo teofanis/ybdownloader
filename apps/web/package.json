@@ -18,26 +18,26 @@
     "deploy:pages": "wrangler pages deploy dist --project-name=ybdownload --branch=main"
   },
   "dependencies": {
-    "@fontsource/bricolage-grotesque": "^5.2.10",
+    "@fontsource/bricolage-grotesque": "^5.3.0",
     "@fontsource/dm-sans": "^5.2.8",
     "@ybdownload/shared": "workspace:*",
-    "astro": "^6.4.8",
+    "astro": "^7.4.7",
     "marked": "^18.0.6"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
-    "@tailwindcss/postcss": "^4.3.3",
+    "@astrojs/check": "^0.9.12",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.19",
     "@ybdownload/tsconfig": "workspace:*",
-    "prettier": "^3.9.4",
-    "prettier-plugin-astro": "^0.14.1",
-    "sharp": "^0.35.4",
-    "happy-dom": "^20.11.1",
-    "postcss": "^8.5.26",
-    "tailwindcss": "^4.3.3",
+    "prettier": "^3.9.10",
+    "prettier-plugin-astro": "^1.1.1",
+    "sharp": "^0.35.6",
+    "happy-dom": "^21.0.4",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.10",
+    "vitest": "^5.0.5",
     "@lhci/cli": "^0.15.1",
-    "wrangler": "^4.119.0"
+    "wrangler": "^4.175.0"
   }
 }
