@@ -1597,3 +1597,55 @@ func TestUpdater_UpdateInfo_AllFields(t *testing.T) {
 		t.Error("Progress not set")
 	}
 }
+
+func TestNewUpdater_NoOverallDownloadTimeout(t *testing.T) {
+	// http.Client.Timeout includes reading the body, so it would abort slow downloads.
+	if got := NewUpdater("1.0.0").httpClient.Timeout; got != 0 {
+		t.Errorf("httpClient.Timeout = %v, want none", got)
+	}
+}
+
+func TestUpdater_DownloadUpdate_SlowButSteady(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for range 10 {
+			_, _ = w.Write([]byte("chunk"))
+			w.(http.Flusher).Flush()
+			time.Sleep(50 * time.Millisecond)
+		}
+	}))
+	defer server.Close()
+
+	u := NewUpdater("1.0.0")
+	u.stallTimeout = 300 * time.Millisecond // shorter than the whole download
+	u.updateInfo.DownloadURL = server.URL + "/app.exe"
+
+	path, err := u.DownloadUpdate(context.Background())
+	if err != nil {
+		t.Fatalf("DownloadUpdate() error = %v", err)
+	}
+	defer func() { _ = os.RemoveAll(filepath.Dir(path)) }()
+	if data, _ := os.ReadFile(path); len(data) != 50 {
+		t.Errorf("downloaded %d bytes, want 50", len(data))
+	}
+}
+
+func TestUpdater_DownloadUpdate_Stalled(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("start"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	u := NewUpdater("1.0.0")
+	u.stallTimeout = 50 * time.Millisecond
+	u.updateInfo.DownloadURL = server.URL + "/app.exe"
+
+	_, err := u.DownloadUpdate(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "stalled") {
+		t.Errorf("DownloadUpdate() error = %v, want stalled", err)
+	}
+	if u.updateInfo.Status != StatusError {
+		t.Errorf("Status = %q, want %q", u.updateInfo.Status, StatusError)
+	}
+}

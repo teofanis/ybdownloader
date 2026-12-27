@@ -3,6 +3,7 @@ package updater
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,6 +21,11 @@ const (
 	GitHubOwner  = "teofanis"
 	GitHubRepo   = "ybdownloader"
 	GitHubAPIURL = "https://api.github.com"
+
+	// checkTimeout bounds the release lookup. Downloads have no overall limit,
+	// they only fail when no data arrives for defaultStallTimeout.
+	checkTimeout        = 30 * time.Second
+	defaultStallTimeout = 60 * time.Second
 
 	UpdateChannelStable = "stable"
 	UpdateChannelBeta   = "beta"
@@ -77,6 +83,7 @@ type Updater struct {
 	updateInfo     *UpdateInfo
 	downloadPath   string
 	onProgress     func(UpdateInfo)
+	stallTimeout   time.Duration
 	baseURL        string // override GitHubAPIURL for testing; empty means use default
 }
 
@@ -84,9 +91,8 @@ type Updater struct {
 func NewUpdater(currentVersion string) *Updater {
 	return &Updater{
 		currentVersion: strings.TrimPrefix(currentVersion, "v"),
-		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
-		},
+		httpClient:     &http.Client{},
+		stallTimeout:   defaultStallTimeout,
 		updateInfo: &UpdateInfo{
 			CurrentVersion: currentVersion,
 			Status:         StatusIdle,
@@ -196,6 +202,9 @@ func (u *Updater) getLatestRelease(ctx context.Context) (*GitHubRelease, error) 
 		apiBase = u.baseURL
 	}
 	url := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=30", apiBase, GitHubOwner, GitHubRepo)
+
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -322,6 +331,13 @@ func (u *Updater) DownloadUpdate(ctx context.Context) (string, error) {
 	filename := urlParts[len(urlParts)-1]
 	downloadPath := filepath.Join(tempDir, filename)
 
+	// Abort only if the connection stalls, however long the download takes.
+	errStalled := fmt.Errorf("download stalled: no data received for %s", u.stallTimeout)
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	watchdog := time.AfterFunc(u.stallTimeout, func() { cancel(errStalled) })
+	defer watchdog.Stop()
+
 	// Download file
 	req, err := http.NewRequestWithContext(ctx, "GET", u.updateInfo.DownloadURL, nil)
 	if err != nil {
@@ -333,6 +349,9 @@ func (u *Updater) DownloadUpdate(ctx context.Context) (string, error) {
 
 	resp, err := u.httpClient.Do(req) //nolint:gosec // G704: URL is hardcoded GitHub API endpoint
 	if err != nil {
+		if errors.Is(context.Cause(ctx), errStalled) {
+			err = errStalled
+		}
 		u.updateInfo.Status = StatusError
 		u.updateInfo.Error = err.Error()
 		u.notifyProgress()
@@ -368,17 +387,9 @@ func (u *Updater) DownloadUpdate(ctx context.Context) (string, error) {
 	buf := make([]byte, 32*1024) // 32KB buffer
 
 	for {
-		select {
-		case <-ctx.Done():
-			u.updateInfo.Status = StatusError
-			u.updateInfo.Error = "download cancelled"
-			u.notifyProgress()
-			return "", ctx.Err()
-		default:
-		}
-
 		n, err := resp.Body.Read(buf)
 		if n > 0 {
+			watchdog.Reset(u.stallTimeout)
 			_, writeErr := out.Write(buf[:n])
 			if writeErr != nil {
 				u.updateInfo.Status = StatusError
@@ -398,8 +409,17 @@ func (u *Updater) DownloadUpdate(ctx context.Context) (string, error) {
 			break
 		}
 		if err != nil {
+			message := err.Error()
+			switch {
+			case errors.Is(context.Cause(ctx), errStalled):
+				err = errStalled
+				message = err.Error()
+			case ctx.Err() != nil:
+				err = ctx.Err()
+				message = "download cancelled"
+			}
 			u.updateInfo.Status = StatusError
-			u.updateInfo.Error = err.Error()
+			u.updateInfo.Error = message
 			u.notifyProgress()
 			return "", err
 		}
