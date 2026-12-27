@@ -31,8 +31,7 @@ var ytDlpSpeedRe = regexp.MustCompile(
 // so it can't be confused with any other output.
 const ytDlpFilePathPrefix = "ybd-filepath:"
 
-// ytDlpOutputName includes the video ID so different videos that share a title
-// don't collide. The title is capped to stay within the 255-byte filename limit.
+// ytDlpOutputName is the yt-dlp equivalent of outputPath. The title is capped to stay within the 255-byte filename limit.
 const ytDlpOutputName = "%(title).200B [%(id)s].%(ext)s"
 
 // ytDlpMetadata represents the JSON output of `yt-dlp --dump-json`.
@@ -265,6 +264,9 @@ func (d *YtDlpDownloader) Download(ctx context.Context, item *core.QueueItem, on
 		item.FilePath = printedPath
 	} else if finalFilePath != "" {
 		item.FilePath = finalFilePath
+	}
+	if item.Metadata != nil && !setsOutputTemplate(settings.YtDlpExtraFlags) {
+		item.FilePath = dropVideoID(item.FilePath, item.Metadata.ID)
 	}
 
 	onProgress(core.DownloadProgress{

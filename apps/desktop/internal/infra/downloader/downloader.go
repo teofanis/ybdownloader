@@ -186,6 +186,7 @@ func (d *Downloader) Download(ctx context.Context, item *core.QueueItem, onProgr
 	}
 
 	// Update item with final path
+	finalPath = dropVideoID(finalPath, stream.Video.ID)
 	item.FilePath = finalPath
 	slog.Info("download complete", "itemId", item.ID, "filePath", finalPath)
 
@@ -265,12 +266,6 @@ func (d *Downloader) downloadWithProgress(ctx context.Context, reader io.Reader,
 	})
 
 	return nil
-}
-
-// outputPath includes the video ID so different videos that share a title don't
-// overwrite each other. Matches the yt-dlp backend's naming.
-func outputPath(dir, title, videoID, ext string) string {
-	return filepath.Join(dir, fmt.Sprintf("%s [%s].%s", title, videoID, ext))
 }
 
 func getDownloadExtension(mimeType string) string {
