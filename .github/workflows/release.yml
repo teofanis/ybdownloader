@@ -300,9 +300,8 @@ jobs:
     name: Build macOS
     needs: e2e-regression
     runs-on: macos-latest
-    env:
-      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
-      HAS_APPLE_NOTARY: ${{ secrets.APPLE_NOTARY_USER != '' }}
+    outputs:
+      notarized: ${{ steps.package.outputs.notarized }}
     steps:
       - uses: actions/checkout@v7
 
@@ -329,43 +328,19 @@ jobs:
         working-directory: apps/desktop
         run: wails build -platform darwin/universal -ldflags="-X main.Version=${{ steps.version.outputs.version }}"
 
-      # Sign macOS app BEFORE creating DMG (critical!)
-      # Without notarization (signing only)
-      - name: Sign macOS app
-        if: env.HAS_APPLE_CERT == 'true' && env.HAS_APPLE_NOTARY != 'true'
-        uses: lando/code-sign-action@v3
-        with:
-          file: apps/desktop/build/bin/${{ env.APP_NAME }}.app
-          certificate-data: ${{ secrets.APPLE_CERTIFICATE }}
-          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          apple-team-id: ${{ secrets.APPLE_TEAM_ID }}
-          options: --options runtime --entitlements build/darwin/entitlements.plist
-
-      # Sign and notarize macOS app (full Apple Developer flow)
-      - name: Sign and notarize macOS app
-        if: env.HAS_APPLE_CERT == 'true' && env.HAS_APPLE_NOTARY == 'true'
-        uses: lando/code-sign-action@v3
-        with:
-          file: apps/desktop/build/bin/${{ env.APP_NAME }}.app
-          certificate-data: ${{ secrets.APPLE_CERTIFICATE }}
-          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          apple-team-id: ${{ secrets.APPLE_TEAM_ID }}
-          apple-notary-user: ${{ secrets.APPLE_NOTARY_USER }}
-          apple-notary-password: ${{ secrets.APPLE_NOTARY_PASSWORD }}
-          apple-product-id: com.ybdownloader.app
-          options: --options runtime --entitlements build/darwin/entitlements.plist
-
-      # Create DMG AFTER signing
-      - name: Create DMG
-        working-directory: apps/desktop
-        run: |
-          cd build/bin
-          if [ -d "${{ env.APP_NAME }}.app" ]; then
-            hdiutil create -volname "${{ env.APP_NAME }}" \
-              -srcfolder "${{ env.APP_NAME }}.app" \
-              -ov -format UDZO \
-              "${{ env.APP_NAME }}-macos-universal.dmg"
-          fi
+      # Unsigned when the Apple secrets are missing
+      - name: Sign, notarize and package macOS app
+        id: package
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_USER: ${{ secrets.APPLE_NOTARY_USER }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: >-
+          ./scripts/package-macos.sh
+          "apps/desktop/build/bin/${{ env.APP_NAME }}.app"
+          "apps/desktop/build/bin/${{ env.APP_NAME }}-macos-universal.dmg"
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v7
@@ -448,7 +423,7 @@ jobs:
 
             ### macOS
             - Open the `.dmg` file and drag the app to Applications
-            - First launch: Right-click → Open (to bypass Gatekeeper)
+            - ${{ needs.build-macos.outputs.notarized == 'true' && 'The app is signed and notarized by Apple' || 'First launch: Right-click → Open (to bypass Gatekeeper)' }}
             - Deep links (`ybdownloader://`) are registered automatically
 
             ### Linux

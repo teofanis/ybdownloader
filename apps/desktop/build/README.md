@@ -26,6 +26,21 @@ The directory contains the following files:
 Deep links are automatically configured via the `protocols` section in `wails.json`. The `Info.plist` template
 contains the necessary `CFBundleURLTypes` entries that get populated during build.
 
+### Signing and notarization
+
+`scripts/package-macos.sh` runs in the release workflow. It signs the app and the DMG, has Apple notarize them, and
+fails the release if macOS would reject the result. Without the secrets below it builds an unsigned DMG.
+
+| GitHub Actions secret        | Value                                                                 |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | "Developer ID Application" certificate and key as a base64 `.p12`     |
+| `APPLE_CERTIFICATE_PASSWORD` | Password chosen when exporting the `.p12`                             |
+| `APPLE_TEAM_ID`              | 10-character Team ID                                                  |
+| `APPLE_NOTARY_USER`          | Apple Account email                                                   |
+| `APPLE_NOTARY_PASSWORD`      | App-specific password for that account                                |
+
+The bundle ID `com.ybdownloader.app` is how macOS identifies the app, so don't change it between releases.
+
 ## Windows
 
 The `windows` directory contains the manifest and rc files used when building with `wails build`.
