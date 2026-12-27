@@ -25,7 +25,7 @@ See the [README](README.md) for platform-specific dependencies (GTK/WebKit on Li
 
 ### Package manager
 
-**Use pnpm only.** npm and yarn are blocked via `only-allow` on install.
+**Use pnpm only.** npm and yarn are blocked by the `preinstall` hook.
 
 | Tool        | Pin              | Where                                                |
 | ----------- | ---------------- | ---------------------------------------------------- |
@@ -98,7 +98,7 @@ We take dependency security seriously:
 
 | Control                   | Where                                            |
 | ------------------------- | ------------------------------------------------ |
-| **pnpm only**             | `only-allow` + `engines.pnpm` in preinstall      |
+| **pnpm only**             | `scripts/ensure-corepack.mjs` in preinstall      |
 | **Corepack**              | `scripts/ensure-corepack.mjs` in preinstall      |
 | **Frozen lockfile in CI** | `pnpm install --frozen-lockfile`                 |
 | **Audit in CI**           | `pnpm audit --audit-level=high`                  |
