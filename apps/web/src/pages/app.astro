@@ -8,11 +8,11 @@ import {
   showcaseHighlights,
   showcaseSections,
 } from "../data/showcase";
-import { formatVersion } from "@ybdownload/shared/urls";
+import { downloadCtaLabel, desktopVersion } from "../lib/live-data";
 import { getLatestDesktopRelease } from "../lib/github";
 
 const latest = await getLatestDesktopRelease();
-const version = latest ? formatVersion(latest.tag_name) : "latest";
+const version = desktopVersion(latest?.tag_name);
 ---
 
 <BaseLayout
@@ -38,7 +38,7 @@ const version = latest ? formatVersion(latest.tag_name) : "latest";
             data-live-cta="download"
             class="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:bg-accent-soft"
           >
-            Download v{version}
+            {downloadCtaLabel(version)}
           </a>
           <a
             href="#downloads"

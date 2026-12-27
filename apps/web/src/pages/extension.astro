@@ -7,9 +7,9 @@ import { formatVersion } from "@ybdownload/shared/urls";
 import { findAsset, getLatestExtensionRelease } from "../lib/github";
 
 const latest = await getLatestExtensionRelease();
-const version = latest
-  ? formatVersion(latest.tag_name.replace(/^ext-/, ""))
-  : "latest";
+const zipLabel = latest
+  ? `Extension zip · v${formatVersion(latest.tag_name.replace(/^ext-/, ""))}`
+  : "Extension zip";
 
 const chromeZip = findAsset(latest, /chrome.*\.zip$/i);
 const firefoxZip = findAsset(latest, /firefox.*\.zip$/i);
@@ -38,14 +38,14 @@ const firefoxZip = findAsset(latest, /firefox.*\.zip$/i);
     <div class="mt-12 grid gap-6 md:grid-cols-2">
       <PlatformCard
         platform="Chrome"
-        subtitle={`Extension zip · v${version}`}
+        subtitle={zipLabel}
         asset={chromeZip}
         fallbackUrl={GITHUB_RELEASES_URL}
         notes={extensionInstallNotes}
       />
       <PlatformCard
         platform="Firefox"
-        subtitle={`Extension zip · v${version}`}
+        subtitle={zipLabel}
         asset={firefoxZip}
         fallbackUrl={GITHUB_RELEASES_URL}
         notes={extensionInstallNotes}

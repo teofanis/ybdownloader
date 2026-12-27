@@ -7,14 +7,14 @@ import LegalNotice from "../components/LegalNotice.astro";
 import { site } from "../data/site";
 import { PRODUCT_LABELS } from "@ybdownload/shared/product";
 import { GITHUB_RELEASES_URL } from "@ybdownload/shared/urls";
-import { formatVersion } from "@ybdownload/shared/urls";
+import { downloadCtaLabel, desktopVersion } from "../lib/live-data";
 import { getLatestDesktopRelease, getRepoStarCount } from "../lib/github";
 
 const [latest, starCount] = await Promise.all([
   getLatestDesktopRelease(),
   getRepoStarCount(),
 ]);
-const version = latest ? formatVersion(latest.tag_name) : "latest";
+const version = desktopVersion(latest?.tag_name);
 ---
 
 <BaseLayout>
@@ -37,7 +37,7 @@ const version = latest ? formatVersion(latest.tag_name) : "latest";
             data-live-cta="download"
             class="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:bg-accent-soft"
           >
-            Download v{version}
+            {downloadCtaLabel(version)}
           </a>
           <a
             href="/app"

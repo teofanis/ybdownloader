@@ -101,3 +101,16 @@ jobs:
             artifacts/firefox-extension-*.zip
           draft: false
           prerelease: false
+
+  update-website:
+    name: Update website
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Rebuild and deploy the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run web.yml --ref main

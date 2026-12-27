@@ -13,7 +13,7 @@ Marketing site for YBDownloader. Astro + Tailwind, package name `@ybdownload/web
 
 Versions and download URLs come from the GitHub Releases API when you build. Desktop tags (`v*`) are filtered from extension tags (`ext-v*`). The home and download pages use the latest **stable** desktop release only. If the fetch fails, pages still link out to GitHub Releases.
 
-`public/live.json` is generated at build/dev start with star count and the latest desktop version. HTML keeps those values as no-JS fallbacks; a small client script refreshes them from `/live.json` using CDN stale-while-revalidate caching. Changelog and releases pages are still fully static and refresh on deploy (especially when a GitHub Release is published).
+HTML is built with the star count and latest desktop version, so both work without JS. After paint, a small client script updates them: stars come from the GitHub API (last count kept in `localStorage`, refreshed at most every 10 minutes), and the version comes from `/live.json`, which is generated on each build and also holds a fallback star count. Changelog and releases pages are fully static and refresh on deploy. Set `GITHUB_TOKEN` when building to avoid GitHub's anonymous rate limit.
 
 Cache headers live in `public/_headers` (copied to `dist/` on build). Cloudflare Pages applies them automatically on deploy — no dashboard setup required. After deploy, check with:
 
@@ -101,7 +101,7 @@ CI is in `.github/workflows/web.yml`. It lints, unit-tests, builds, runs Playwri
 
 - PRs that touch `apps/web/` → preview deploy (URL posted on the PR)
 - `main` → production
-- publishing a GitHub Release → production rebuild (picks up new tags/assets)
+- a desktop or extension release → production rebuild (the release workflows start `web.yml`)
 - `develop` → build only, no deploy
 - `workflow_dispatch` → production, handy for a manual refresh
 

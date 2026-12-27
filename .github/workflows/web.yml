@@ -27,6 +27,8 @@ on:
       - ".github/workflows/web.yml"
       - ".github/actions/setup-node-pnpm/**"
       - ".github/actions/run-playwright-e2e/**"
+  # Only for releases published by hand. The release workflows start this one
+  # themselves, because GitHub ignores events created with GITHUB_TOKEN.
   release:
     types: [published]
   workflow_dispatch:
@@ -82,6 +84,7 @@ jobs:
         run: pnpm --filter @ybdownload/web build
         env:
           SITE_URL: ${{ env.SITE_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload site artifact
         uses: actions/upload-artifact@v7
