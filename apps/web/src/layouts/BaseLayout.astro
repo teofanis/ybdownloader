@@ -52,20 +52,14 @@ const starCount = await getRepoStarCount();
     <div
       aria-hidden="true"
       class="pointer-events-none fixed inset-0 bg-grid bg-grid-size opacity-40"
-    >
-    </div>
+    ></div>
     <div
       aria-hidden="true"
       class="pointer-events-none fixed -left-32 top-0 h-[28rem] w-[28rem] rounded-full bg-accent/15 blur-3xl md:bg-accent/20 md:blur-[120px]"
-    >
-    </div>
+    ></div>
 
-    <header
-      class="sticky top-0 z-50 border-b border-line/80 bg-canvas/95 md:bg-canvas/80 md:backdrop-blur-xl"
-    >
-      <div
-        class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 sm:py-4 md:gap-6"
-      >
+    <header class="sticky top-0 z-50 border-b border-line/80 bg-canvas/95 md:bg-canvas/80 md:backdrop-blur-xl">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 sm:py-4 md:gap-6">
         <a
           href="/"
           class="group flex min-w-0 shrink items-center gap-2 sm:gap-3"
@@ -75,25 +69,22 @@ const starCount = await getRepoStarCount();
             eager
             class="shrink-0 rounded-lg shadow-glow transition group-hover:scale-105"
           />
-          <span
-            class="truncate font-display text-base font-bold tracking-tight sm:text-lg"
-            >{site.name}</span
-          >
+          <span class="truncate font-display text-base font-bold tracking-tight sm:text-lg">
+            {site.name}
+          </span>
         </a>
         <nav class="hidden items-center gap-6 text-sm text-muted md:flex">
-          {
-            nav.map((item) => (
-              <a
-                href={item.href}
-                class="cursor-pointer transition hover:text-white"
-                aria-current={
-                  Astro.url.pathname === item.href ? "page" : undefined
-                }
-              >
-                {item.label}
-              </a>
-            ))
-          }
+          {nav.map((item) => (
+            <a
+              href={item.href}
+              class="cursor-pointer transition hover:text-white"
+              aria-current={
+                Astro.url.pathname === item.href ? "page" : undefined
+              }
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
         <div class="flex shrink-0 items-center gap-1.5 sm:gap-2 md:gap-3">
           <GitHubStar stars={starCount} />
@@ -112,9 +103,7 @@ const starCount = await getRepoStarCount();
     </main>
 
     <footer class="relative z-10 mt-24 border-t border-line/80">
-      <div
-        class="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-12 text-sm text-muted md:flex-row md:items-center md:justify-between"
-      >
+      <div class="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-12 text-sm text-muted md:flex-row md:items-center md:justify-between">
         <div class="max-w-xl space-y-2">
           <p>
             {site.name} — open source under MIT. {legalNotice.short}
@@ -130,18 +119,18 @@ const starCount = await getRepoStarCount();
         </div>
         <div class="flex flex-wrap items-center gap-4">
           <GitHubStar stars={starCount} />
-          <a href={GITHUB_REPO_URL} class="cursor-pointer hover:text-white"
-            >GitHub</a
-          >
-          <a href={GITHUB_RELEASES_URL} class="cursor-pointer hover:text-white"
-            >Releases</a
-          >
-          <a href={GITHUB_ISSUES_URL} class="cursor-pointer hover:text-white"
-            >Issues</a
-          >
-          <a href={SPONSOR_URL} class="cursor-pointer hover:text-white"
-            >Sponsor</a
-          >
+          <a href={GITHUB_REPO_URL} class="cursor-pointer hover:text-white">
+            GitHub
+          </a>
+          <a href={GITHUB_RELEASES_URL} class="cursor-pointer hover:text-white">
+            Releases
+          </a>
+          <a href={GITHUB_ISSUES_URL} class="cursor-pointer hover:text-white">
+            Issues
+          </a>
+          <a href={SPONSOR_URL} class="cursor-pointer hover:text-white">
+            Sponsor
+          </a>
         </div>
       </div>
     </footer>

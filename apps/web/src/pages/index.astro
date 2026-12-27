@@ -21,15 +21,11 @@ const version = latest ? formatVersion(latest.tag_name) : "latest";
   <section class="mx-auto max-w-6xl px-6 pb-16 pt-20 md:pt-28">
     <div class="grid items-center gap-12 lg:grid-cols-[1.1fr_0.9fr]">
       <div>
-        <p
-          class="inline-flex items-center gap-2 rounded-full border border-line bg-panel/80 px-3 py-1 text-xs font-medium text-muted"
-        >
+        <p class="inline-flex items-center gap-2 rounded-full border border-line bg-panel/80 px-3 py-1 text-xs font-medium text-muted">
           <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
           Desktop · Extension · Open source
         </p>
-        <h1
-          class="mt-6 font-display text-5xl font-extrabold leading-[1.05] tracking-tight text-balance md:text-6xl"
-        >
+        <h1 class="mt-6 font-display text-5xl font-extrabold leading-[1.05] tracking-tight text-balance md:text-6xl">
           {site.tagline}
         </h1>
         <p class="mt-6 max-w-xl text-lg leading-relaxed text-muted">
@@ -59,13 +55,8 @@ const version = latest ? formatVersion(latest.tag_name) : "latest";
         </div>
       </div>
 
-      <div
-        class="relative overflow-hidden rounded-3xl border border-line bg-panel p-8 shadow-glow md:bg-panel/80"
-      >
-        <div
-          class="absolute -right-8 -top-8 hidden h-32 w-32 rounded-full bg-accent/20 blur-2xl md:block"
-        >
-        </div>
+      <div class="relative overflow-hidden rounded-3xl border border-line bg-panel p-8 shadow-glow md:bg-panel/80">
+        <div class="absolute -right-8 -top-8 hidden h-32 w-32 rounded-full bg-accent/20 blur-2xl md:block"></div>
         <AppLogo
           size={96}
           alt="YBDownloader app icon"

@@ -12,18 +12,16 @@ import { features } from "../data/site";
     </h2>
   </div>
   <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-    {
-      features.map((feature, index) => (
-        <article
-          class="rounded-2xl border border-line bg-panel/60 p-6 transition hover:-translate-y-0.5 hover:border-accent/30"
-          style={`animation-delay: ${index * 80}ms`}
-        >
-          <h3 class="font-display text-lg font-semibold">{feature.title}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-zinc-300 md:text-muted">
-            {feature.body}
-          </p>
-        </article>
-      ))
-    }
+    {features.map((feature, index) => (
+      <article
+        class="rounded-2xl border border-line bg-panel/60 p-6 transition hover:-translate-y-0.5 hover:border-accent/30"
+        style={`animation-delay: ${index * 80}ms`}
+      >
+        <h3 class="font-display text-lg font-semibold">{feature.title}</h3>
+        <p class="mt-2 text-sm leading-relaxed text-zinc-300 md:text-muted">
+          {feature.body}
+        </p>
+      </article>
+    ))}
   </div>
 </section>

@@ -14,18 +14,16 @@ const sectionIds = showcaseSections.map((section) => section.id);
       aria-label="App sections"
       class="showcase-nav showcase-nav--strip rounded-2xl border border-line bg-panel/40 p-1.5 sm:flex-wrap sm:gap-2 sm:p-2"
     >
-      {
-        showcaseSections.map((section) => (
-          <a
-            href={`#${section.id}`}
-            class="showcase-nav__link rounded-xl px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-panel hover:text-white sm:py-2"
-            data-section={section.id}
-            aria-label={`Jump to ${section.eyebrow} section`}
-          >
-            {section.eyebrow}
-          </a>
-        ))
-      }
+      {showcaseSections.map((section) => (
+        <a
+          href={`#${section.id}`}
+          class="showcase-nav__link rounded-xl px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-panel hover:text-white sm:py-2"
+          data-section={section.id}
+          aria-label={`Jump to ${section.eyebrow} section`}
+        >
+          {section.eyebrow}
+        </a>
+      ))}
     </nav>
   </div>
 </div>
@@ -41,18 +39,16 @@ const sectionIds = showcaseSections.map((section) => section.id);
       aria-label="App sections (floating)"
       class="showcase-nav showcase-nav--strip showcase-nav--float mx-auto flex max-w-3xl gap-1 border border-line/90 bg-canvas/95 p-1.5 shadow-[0_12px_40px_-20px_rgba(0,0,0,0.85)] backdrop-blur-md sm:justify-center sm:rounded-full md:backdrop-blur-xl"
     >
-      {
-        showcaseSections.map((section) => (
-          <a
-            href={`#${section.id}`}
-            class="showcase-nav__link rounded-full px-4 py-2.5 text-sm font-semibold text-muted transition-colors hover:bg-panel hover:text-white sm:px-4 sm:py-2"
-            data-section={section.id}
-            aria-label={`Jump to ${section.eyebrow} section`}
-          >
-            {section.eyebrow}
-          </a>
-        ))
-      }
+      {showcaseSections.map((section) => (
+        <a
+          href={`#${section.id}`}
+          class="showcase-nav__link rounded-full px-4 py-2.5 text-sm font-semibold text-muted transition-colors hover:bg-panel hover:text-white sm:px-4 sm:py-2"
+          data-section={section.id}
+          aria-label={`Jump to ${section.eyebrow} section`}
+        >
+          {section.eyebrow}
+        </a>
+      ))}
     </nav>
   </div>
 </div>

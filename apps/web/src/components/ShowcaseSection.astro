@@ -23,26 +23,22 @@ const { section } = Astro.props;
       <p class="text-sm font-semibold uppercase tracking-[0.2em] text-accent">
         {section.eyebrow}
       </p>
-      <h2
-        class="mt-3 font-display text-3xl font-bold tracking-tight text-balance md:text-4xl"
-      >
+      <h2 class="mt-3 font-display text-3xl font-bold tracking-tight text-balance md:text-4xl">
         {section.title}
       </h2>
       <p class="mt-4 text-lg leading-relaxed text-muted">
         {section.description}
       </p>
       <ul class="mt-6 space-y-3 text-sm text-zinc-300">
-        {
-          section.bullets.map((bullet) => (
-            <li class="flex gap-3">
-              <span
-                class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                aria-hidden="true"
-              />
-              <span>{bullet}</span>
-            </li>
-          ))
-        }
+        {section.bullets.map((bullet) => (
+          <li class="flex gap-3">
+            <span
+              class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+              aria-hidden="true"
+            />
+            <span>{bullet}</span>
+          </li>
+        ))}
       </ul>
     </div>
 
