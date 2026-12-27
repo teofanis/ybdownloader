@@ -22,8 +22,11 @@ const [{ stable: desktopStable, prerelease: desktopPrerelease }, extension] =
         href={GITHUB_RELEASES_URL}
         class="text-accent hover:text-accent-soft"
         rel="noopener noreferrer"
-        target="_blank">GitHub Releases</a
-      >.
+        target="_blank"
+      >
+        GitHub Releases
+      </a>
+      .
     </p>
 
     <div class="mt-12 space-y-16">
@@ -35,24 +38,22 @@ const [{ stable: desktopStable, prerelease: desktopPrerelease }, extension] =
             emptyMessage="No stable desktop releases found. Check GitHub Releases directly."
           />
         </div>
-        {
-          desktopPrerelease.length > 0 && (
-            <div class="mt-10">
-              <h3 class="font-display text-lg font-semibold">Pre-releases</h3>
-              <p class="mt-2 text-sm text-muted">
-                Early-access desktop builds. Enable beta updates in the app
-                About tab to receive them automatically.
-              </p>
-              <div class="mt-4">
-                <ReleaseList
-                  releases={desktopPrerelease}
-                  emptyMessage="No pre-releases found."
-                  prerelease={true}
-                />
-              </div>
+        {desktopPrerelease.length > 0 && (
+          <div class="mt-10">
+            <h3 class="font-display text-lg font-semibold">Pre-releases</h3>
+            <p class="mt-2 text-sm text-muted">
+              Early-access desktop builds. Enable beta updates in the app About
+              tab to receive them automatically.
+            </p>
+            <div class="mt-4">
+              <ReleaseList
+                releases={desktopPrerelease}
+                emptyMessage="No pre-releases found."
+                prerelease={true}
+              />
             </div>
-          )
-        }
+          </div>
+        )}
       </div>
       <div>
         <h2 class="font-display text-2xl font-bold">Extension</h2>
