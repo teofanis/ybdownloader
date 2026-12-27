@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Ensure install runs with the pnpm version from package.json → packageManager (Corepack).
+ * Ensure install runs with pnpm, at the version from package.json → packageManager (Corepack).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -19,6 +19,13 @@ if (!packageManager?.startsWith("pnpm@")) {
 }
 
 const expectedVersion = packageManager.slice("pnpm@".length);
+
+// Set by every package manager, e.g. "npm/11.21.3 node/v24.24.0 linux x64".
+const installer = process.env.npm_config_user_agent?.split("/")[0];
+if (installer && installer !== "pnpm") {
+  console.error(`This repo uses pnpm, not ${installer}. Run: pnpm install`);
+  process.exit(1);
+}
 
 function run(cmd, args, { capture = false } = {}) {
   return execFileSync(cmd, args, {

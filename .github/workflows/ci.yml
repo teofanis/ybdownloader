@@ -186,6 +186,25 @@ jobs:
       - name: Check Go build (macOS cross-compile)
         run: GOOS=darwin GOARCH=amd64 go build -o /dev/null .
 
+  # Releases build on Windows, so catch Windows-only breakage before tagging.
+  windows-build:
+    name: Windows Build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup desktop toolchain
+        uses: ./.github/actions/setup-desktop-toolchain
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: ./.github/actions/install-wails
+
+      - name: Wails build (Windows)
+        working-directory: apps/desktop
+        run: wails build -platform windows/amd64
+
   js-security:
     name: JS Security Audit
     runs-on: ubuntu-latest
